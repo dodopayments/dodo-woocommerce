@@ -8,17 +8,27 @@ class Dodo_Payments_Standard_Webhook
 
   public function __construct($secret)
   {
+    $secret = trim((string) $secret);
     if (substr($secret, 0, strlen(self::SECRET_PREFIX)) === self::SECRET_PREFIX) {
       $secret = substr($secret, strlen(self::SECRET_PREFIX));
     }
-    $this->secret = base64_decode($secret);
+
+    // An empty key would make the HMAC key empty, and anyone can sign a
+    // payload with an empty key. Refuse it, as the reference Standard Webhooks
+    // libraries do ("Secret can't be empty").
+    $decoded = base64_decode($secret);
+    if ($decoded === false || $decoded === '') {
+      throw new Exception("Webhook signing key is missing or invalid");
+    }
+    $this->secret = $decoded;
   }
 
   public static function fromRaw($secret)
   {
-    $obj = new self('');
-    $obj->secret = $secret;
-    return $obj;
+    if (!is_string($secret) || $secret === '') {
+      throw new Exception("Webhook signing key is missing or invalid");
+    }
+    return new self(base64_encode($secret));
   }
 
   public function verify($payload, $headers)
@@ -44,6 +54,9 @@ class Dodo_Payments_Standard_Webhook
     $passedSignatures = explode(' ', $msgSignature);
     foreach ($passedSignatures as $versionedSignature) {
       $sigParts = explode(',', $versionedSignature, 2);
+      if (count($sigParts) !== 2) {
+        continue;
+      }
       $version = $sigParts[0];
       $passedSignature = $sigParts[1];
 
