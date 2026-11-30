@@ -160,6 +160,8 @@ function dodo_payments_init()
 
                 add_action('admin_notices', array($this, 'display_errors'));
 
+                add_action('admin_notices', array($this, 'maybe_warn_missing_webhook_key'));
+
                 add_action('admin_enqueue_scripts', array($this, 'enqueue_admin_assets'));
 
                 add_action('woocommerce_thankyou_' . $this->id, array($this, 'thank_you_page'));
@@ -287,7 +289,7 @@ function dodo_payments_init()
                         'type' => 'text',
                         'default' => '',
                         'desc_tip' => false,
-                        'description' => __('Your Live Webhook Signing Key. Required to sync status for payments, recommended for setup. Generate one from <b>Dodo Payments (Live Mode) &gt; Developer &gt; Webhooks</b>, use the Webhook Endpoint below as the webhook URL.', 'dodo-payments-for-woocommerce'),
+                        'description' => __('Your Live Webhook Signing Key. Required: without it, payment webhooks are rejected and orders are not marked as paid. Generate one from <b>Dodo Payments (Live Mode) &gt; Developer &gt; Webhooks</b>, use the Webhook Endpoint below as the webhook URL.', 'dodo-payments-for-woocommerce'),
                     ),
                     'test_api_key' => array(
                         'title' => __('Test API Key', 'dodo-payments-for-woocommerce'),
@@ -596,6 +598,35 @@ function dodo_payments_init()
              *
              * @since 0.6.0
              */
+            /**
+             * Warns store managers when the gateway is enabled without a webhook
+             * signing key for the current mode. Webhooks are rejected without one,
+             * so orders would never be marked as paid.
+             *
+             * @return void
+             */
+            public function maybe_warn_missing_webhook_key()
+            {
+                if ('yes' !== $this->enabled || '' !== trim((string) $this->webhook_key)) {
+                    return;
+                }
+                if (!current_user_can('manage_woocommerce')) {
+                    return;
+                }
+
+                $settings_url = admin_url('admin.php?page=wc-settings&tab=checkout&section=' . $this->id);
+                $message = $this->testmode
+                    ? __('Dodo Payments: no Test Webhook Signing Key is set, so payment webhooks are rejected and test orders will not be marked as paid.', 'dodo-payments-for-woocommerce')
+                    : __('Dodo Payments: no Live Webhook Signing Key is set, so payment webhooks are rejected and orders will not be marked as paid.', 'dodo-payments-for-woocommerce');
+
+                printf(
+                    '<div class="notice notice-warning"><p>%s <a href="%s">%s</a></p></div>',
+                    esc_html($message),
+                    esc_url($settings_url),
+                    esc_html__('Add the signing key', 'dodo-payments-for-woocommerce')
+                );
+            }
+
             public function enqueue_admin_assets()
             {
                 if (!$this->is_gateway_settings_screen()) {
